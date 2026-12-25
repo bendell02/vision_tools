@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vision_tools 相机预览</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #16181d; color: #e8e8e8;
+         font-family: "Microsoft YaHei", system-ui, sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+  select, button { padding: 6px 14px; border-radius: 6px; border: 1px solid #3a3f4a;
+                   background: #22262e; color: #e8e8e8; font-size: 14px; cursor: pointer; }
+  button:hover:not(:disabled) { background: #2d3340; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  button.primary { background: #2456a6; border-color: #2456a6; }
+  button.primary:hover:not(:disabled) { background: #2d67c4; }
+  #video { display: block; max-width: 100%; border: 1px solid #3a3f4a; border-radius: 8px;
+           background: #000; min-height: 240px; }
+  #status { margin-top: 10px; font-size: 13px; color: #9aa4b2; min-height: 18px;
+            word-break: break-all; }
+  #status.error { color: #e57373; }
+</style>
+</head>
+<body>
+<h1>vision_tools 相机预览</h1>
+<div class="toolbar">
+  <label for="cameras">相机</label>
+  <select id="cameras"></select>
+  <button id="refresh" type="button">刷新列表</button>
+  <button id="snap" class="primary" type="button">📷 截图</button>
+  <button id="feishu" type="button">📨 发送到飞书</button>
+</div>
+<img id="video" src="/stream" alt="相机视频流">
+<div id="status"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+function status(msg, isError) {
+  $('status').textContent = msg;
+  $('status').className = isError ? 'error' : '';
+}
+async function api(path, opts) {
+  const resp = await fetch(path, opts);
+  let data = {};
+  try { data = await resp.json(); } catch (e) { /* 非 JSON 响应 */ }
+  if (!resp.ok || data.error) throw new Error(data.error || ('HTTP ' + resp.status));
+  return data;
+}
+async function refreshCameras() {
+  status('正在探测可用相机...');
+  try {
+    const data = await api('/api/cameras');
+    const sel = $('cameras');
+    sel.innerHTML = '';
+    data.cameras.forEach((idx) => {
+      const opt = document.createElement('option');
+      opt.value = idx;
+      opt.textContent = '相机 ' + idx;
+      if (idx === data.current) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    status(data.cameras.length
+      ? '可用相机: ' + data.cameras.join(', ') + '（当前: ' + data.current + '）'
+      : '未探测到可用相机');
+  } catch (e) { status('探测相机失败: ' + e.message, true); }
+}
+$('refresh').onclick = refreshCameras;
+$('cameras').onchange = async (ev) => {
+  try {
+    await api('/api/select', { method: 'POST', body: JSON.stringify({ index: parseInt(ev.target.value, 10) }) });
+    status('已切换到相机 ' + ev.target.value);
+  } catch (e) { status('切换相机失败: ' + e.message, true); }
+};
+$('snap').onclick = async () => {
+  try {
+    const data = await api('/api/snapshot', { method: 'POST' });
+    status('截图已保存: ' + data.path);
+  } catch (e) { status('截图失败: ' + e.message, true); }
+};
+$('feishu').onclick = async () => {
+  $('feishu').disabled = true;
+  status('正在截图并发送到飞书...');
+  try {
+    const data = await api('/api/feishu', { method: 'POST' });
+    status('已发送到飞书；截图保存于: ' + data.path);
+  } catch (e) { status('发送飞书失败: ' + e.message, true); }
+  finally { $('feishu').disabled = false; }
+};
+// 流意外断开（切换相机瞬间/服务重启）时自动重连
+$('video').onerror = () => {
+  setTimeout(() => { $('video').src = '/stream?t=' + Date.now(); }, 2000);
+};
+refreshCameras();
+</script>
+</body>
+</html>

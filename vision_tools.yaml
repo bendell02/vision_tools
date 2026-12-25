@@ -1,0 +1,24 @@
+# vision_tools 配置文件
+# 查找顺序：显式传入路径 → 当前工作目录 ./vision_tools.yaml → 仓库根目录 vision_tools.yaml
+# 文件缺失时使用各模块内置默认值，本文件可只保留需要覆盖的项
+
+camera:
+  # 网页预览服务
+  web:
+    host: 127.0.0.1
+    port: 8000
+  # 截图保存目录（相对路径按运行时工作目录解析）
+  snapshot_dir: snapshots
+
+feishu:
+  # 发送方式（两种都支持发送截图图片；图片上传均需 pten keys [fs] 段的 app_id/app_secret）：
+  #   bot - 群自定义机器人 webhook，发送到群聊
+  #   app - 自建应用，发送给指定接收者（receive_id，需应用开通 im 消息与素材上传权限）
+  sender: bot
+  # pten keys 文件路径
+  # 缺省按 pten 默认规则解析：PTEN_KEYS_FILE 环境变量 → ./pten_keys.ini → ~/.pten/pten_keys.ini
+  # keys_filepath: D:/path/to/pten_keys.ini
+  # app 模式的消息接收者（open_id / user_id / union_id / email / chat_id）
+  # 缺省读 pten keys 文件 [fs] 段的 receive_id / receive_id_type
+  # receive_id: ou_xxxxxxxx
+  # receive_id_type: open_id

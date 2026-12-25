@@ -6,13 +6,6 @@
 
 > ⚠️ 项目处于早期开发阶段，目录结构与 API 可能会调整，欢迎参与共建。
 
-## ✨ 功能规划
-
-| 模块 | 说明 | 状态 |
-| --- | --- | --- |
-| `processing` | 通用图像处理：灰度化、滤波降噪、边缘检测、形态学操作、颜色空间转换、阈值分割等 | 🚧 开发中 |
-| `camera` | 相机采集：USB 相机取流、工业相机 SDK 封装、图像抓取与录制 | 📋 规划中 |
-| `utils` | 通用工具：图像读写（支持中文路径）、结果可视化、尺寸/类型转换等 | 🚧 开发中 |
 
 ## 📁 目录结构
 
@@ -20,22 +13,25 @@
 vision_tools/
 ├── vision_tools/            # 源码包
 │   ├── __init__.py
-│   ├── processing/          # 图像处理模块
-│   ├── camera/              # 相机采集模块
-│   └── utils/               # 通用工具
+│   ├── config.py            # 配置加载（vision_tools.yaml）
+│   ├── processing/          # 图像处理模块（开发中）
+│   ├── camera/              # 相机采集（抓帧/弹窗/网页预览）
+│   └── utils/               # 通用工具（中文路径图像读写、快照、飞书通知）
 ├── examples/                # 使用示例
-├── tests/                   # 单元测试
-├── docs/                    # 文档
-├── requirements.txt         # 依赖列表
+├── tests/                   # 单元测试（不依赖真实相机与网络）
+├── docs/                    # 文档（相机模块详见 docs/camera.md）
+├── requirements.txt         # 运行时依赖列表
 ├── pyproject.toml           # 打包配置
+├── vision_tools.yaml        # 运行配置（网页服务/截图目录/飞书）
 └── README.md
 ```
 
 ## 🔧 环境要求
 
 - Python >= 3.9
-- OpenCV >= 4.5（`opencv-contrib-python`）
-- NumPy
+- OpenCV >= 4.5（`opencv-python`）
+- NumPy、PyYAML
+- 可选：[pten](https://gitee.com/bendell02/pten)（网页预览的"发送到飞书"功能，本机源码安装）
 
 ## 🚀 安装
 
@@ -44,29 +40,40 @@ vision_tools/
 git clone https://gitee.com/bendell02/vision_tools.git
 cd vision_tools
 
-# 安装依赖
+# 安装运行时依赖
 pip install -r requirements.txt
 
 # 以可编辑模式安装（便于开发调试）
 pip install -e .
+
+# 需要运行测试时，安装开发依赖（含 pytest）
+pip install -e ".[dev]"
 ```
 
 ## 📖 快速开始
 
-以下为规划中的 API 示例（代码实现后生效）：
+相机模块：
 
 ```python
 import vision_tools as vt
 
-# 图像处理：读取（支持中文路径）→ 灰度化 → 边缘检测
-img = vt.utils.imread("图片/demo.png")
-gray = vt.processing.to_gray(img)
-edges = vt.processing.canny(gray, low=50, high=150)
+# 枚举可用相机
+print(vt.camera.list_cameras())        # 如 [0]
 
-# 相机采集：打开 USB 相机并抓取一帧
+# 打开 USB 相机抓取一帧，保存截图（支持中文路径）
 with vt.camera.USBCamera(index=0, width=1280, height=720) as cam:
+    cam.warmup()                           # 丢弃开头几帧，等自动曝光稳定
     frame = cam.grab()
+    vt.utils.save_snapshot(frame, "snapshots")
+
+# 弹窗预览：q/ESC 退出，s 截图
+vt.camera.show_popup(0)
+
+# 网页预览：视频流 + 相机下拉框 + 截图按钮 + 发送到飞书按钮
+vt.camera.serve_web(index=0)
 ```
+
+更多用法与飞书配置见 [docs/camera.md](docs/camera.md)。
 
 ## 🤝 贡献
 

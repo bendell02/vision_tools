@@ -1,0 +1,128 @@
+# camera 相机采集模块
+
+USB 相机采集与预览，提供三种使用方式：抓帧、弹窗预览（cv2.imshow）、网页预览（MJPEG 流 + 相机切换 + 截图 + 飞书通知）。网页模板位于 `vision_tools/camera/static/index.html`。
+
+## 快速开始
+
+```python
+import vision_tools as vt
+
+# 1) 枚举相机并抓取单帧
+cameras = vt.camera.list_cameras()          # 如 [0, 1]
+with vt.camera.USBCamera(cameras[0], width=1280, height=720) as cam:
+    cam.warmup()                            # 丢弃开头几帧，等自动曝光稳定
+    frame = cam.grab()                      # BGR ndarray
+    vt.utils.save_snapshot(frame, "snapshots")
+
+# 2) 弹窗预览：q/ESC 退出，s 截图
+vt.camera.show_popup(0)
+
+# 3) 网页预览：自动打开浏览器，Ctrl+C 停止
+vt.camera.serve_web(index=0)
+```
+
+对应示例脚本：`examples/camera_grab.py`、`examples/camera_popup.py`、`examples/camera_web.py`。
+
+## API 参考
+
+### USBCamera — USB 相机
+
+`USBCamera(index=0, width=None, height=None, fps=None, backend=None)`：构造时即打开相机，支持上下文管理器（退出自动释放）。Windows 下默认使用 `cv2.CAP_DSHOW` 后端（MSMF 打开慢且枚举易出幽灵设备），可用 `backend` 覆盖。
+
+- `grab()` — 抓取一帧，返回 BGR ndarray；相机已释放或读帧失败抛 `CameraError`
+- `read()` — `grab()` 的别名，贴合 cv2 习惯
+- `warmup(frames=10)` — 丢弃开头若干帧，等待自动曝光/白平衡稳定。USB 相机刚打开时前几帧往往偏暗/偏亮、偏色，**单帧抓取场景建议先 warmup 再 grab**；持续取流场景会自然预热
+- `release()` — 释放相机，重复调用安全
+- `is_opened` / `width` / `height` / `fps` — 状态与只读属性
+
+### list_cameras — 枚举可用相机
+
+`list_cameras(max_index=5, backend=None, verify=True, exclude=())`：探测索引 `0..max_index-1`，返回可用设备索引列表（升序）。
+
+- `verify=True` — 每个索引试读一帧，剔除「能打开但读不到帧」的设备
+- `exclude` — 跳过探测的索引集合。**使用中的相机务必排除**：在不少 Windows 相机驱动上，重复打开被占用的设备会干扰活动采集流（正在推流的读取被挂起，画面卡死）。网页端的刷新列表已自动排除当前相机
+
+### show_popup — 弹窗预览
+
+`show_popup(camera=0, window="vision_tools camera", snapshot_dir=None, max_fps=30.0)`：阻塞显示直到按键退出（`q` / `ESC` 退出，`s` 保存截图）。
+
+- `camera` — 设备索引，或已打开的 `USBCamera` 实例（传实例时由调用方负责释放）
+- `snapshot_dir` — 缺省读配置 `camera.snapshot_dir`，再缺省 `snapshots`
+
+### serve_web / CameraWebServer — 网页预览
+
+- `serve_web(index=0, host=None, port=None, open_browser=True, config_path=None)` — 一行启动网页预览（阻塞）
+- `CameraWebServer(...)` — 同参数，供程序化控制：`url` 属性、`shutdown()` 方法、上下文管理器；传 `port=0` 由系统分配端口（实际端口读 `server.port`）
+- host / port / 截图目录 / 飞书配置默认读 `vision_tools.yaml`，参数可覆盖
+
+### CameraManager — 线程安全相机管理器
+
+`CameraWebServer` 内部使用（MJPEG 流线程与 API 请求线程共享一把锁）：
+
+- `frame()` — 抓帧（惰性打开）；连续读帧失败达到 `REOPEN_AFTER_ERRORS`（默认 10）次后自动释放相机、下次抓帧时重新打开（驱动挂起、拔插、休眠恢复等设备自愈）
+- `switch(index)` — 切换相机（惰性打开，下一帧生效）
+- `snapshot()` — 抓一帧保存到截图目录，返回文件 `Path`
+- `close()` — 释放相机
+- `camera_factory` — 构造参数，可注入假相机用于测试
+
+### FeishuNotifier — 飞书通知（位于 `vision_tools.utils`）
+
+`FeishuNotifier(config=None)`：config 为 `vision_tools.yaml` 的 `feishu` 段 dict。内部直接调用 pten 的 `send_text` / `send_image` 接口，不自行管理飞书 API：
+
+- `send_text(text)` — 发送文本消息
+- `send_snapshot(image_path, caption=None)` — 发送截图图片消息（传本地文件路径，JPEG/PNG/BMP/WEBP 等，≤10MB）；caption 非空时先发一条文本
+- 失败抛 `FeishuError`（pten 未安装、配置不合法，以及包装后的 pten `ApiException`）
+
+## 网页接口
+
+- `GET /` — 预览页面（视频、相机下拉框、截图/飞书按钮）
+- `GET /stream` — MJPEG 流（`multipart/x-mixed-replace`，约 25fps）
+- `GET /api/cameras` — 返回 `{"cameras": [0, 1], "current": 0}`；当前使用中的相机始终包含在列表里，且不会被重复探测（避免干扰活动视频流）
+- `POST /api/select` — 请求体 `{"index": 1}`，切换相机（惰性打开，下一帧生效）
+- `POST /api/snapshot` — 保存截图，返回 `{"path": "..."}`
+- `POST /api/feishu` — 保存截图并发送飞书，返回 `{"path": "..."}`；飞书失败返回 502 + `error`
+
+## 配置文件
+
+配置写在 `vision_tools.yaml`（查找顺序：显式路径 → CWD → 仓库根目录；缺失时全部用内置默认值）：
+
+```yaml
+camera:
+  web:
+    host: 127.0.0.1     # 网页服务监听地址
+    port: 8000          # 网页服务端口
+  snapshot_dir: snapshots  # 截图保存目录
+
+feishu:
+  sender: app           # bot（webhook 发群聊）/ app（自建应用发给指定接收者）
+  keys_filepath: D:/path/to/pten_keys.ini  # pten keys 文件；缺省按 pten 规则解析
+  # receive_id: ou_xxx          # app 模式接收者，缺省读 pten [fs] 段
+  # receive_id_type: open_id
+```
+
+## 飞书通知配置
+
+发送能力由 [pten](https://gitee.com/bendell02/pten) 库提供（**可选依赖**，本机源码安装：`pip install -e <pten目录>`）。两种模式**均支持发送截图图片**——图片上传由 pten 以应用身份完成，因此都需要 pten keys 文件 `[fs]` 段配置 `app_id` / `app_secret`：
+
+- `bot` — 群自定义机器人 webhook，发送到群聊（凭证：`[fs] webhook_key`）
+- `app` — 自建应用发送给指定接收者；接收者取 `feishu.receive_id` 配置，缺省回退 pten `[fs]` 段的 `receive_id`
+
+app 模式要求飞书自建应用开通权限：发送消息（`im:message`）与上传图片素材（`im:resource`）。
+
+## 单元测试
+
+测试不依赖真实相机与网络：
+
+- `CameraManager(camera_factory=...)` 注入假相机
+- `CameraWebServer(port=0, open_browser=False, manager=...)` 起临时服务，用 `urllib` 访问各接口
+- `FeishuNotifier` 通过替换 `sys.modules` 中的 pten 模块打桩
+
+运行：`pytest tests/ -v`（安装 `pip install -e ".[dev]"` 后）。
+
+## 常见问题
+
+- **相机打不开**：确认索引正确（`list_cameras()`）；被其他程序（如相机应用）占用时先关闭；Windows 隐私设置需允许桌面应用访问相机
+- **抓拍的图偏暗/偏色**：相机刚打开时自动曝光未收敛，先 `cam.warmup()` 再 `grab()`
+- **端口被占用**：改 `vision_tools.yaml` 的 `camera.web.port`，或 `serve_web(port=0)` 自动分配
+- **网页有画面但按钮无响应**：查看浏览器控制台与终端报错；`/api/feishu` 返回 502 时错误信息会显示在页面状态栏
+- **飞书发送失败**：未安装 pten、keys 文件路径不对、bot 模式缺 app_id/app_secret（图片上传需要）、app 权限不足、receive_id 未配置等，状态栏会展示具体错误

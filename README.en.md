@@ -6,13 +6,6 @@ A machine vision toolbox built on **Python + OpenCV**, focused on **general imag
 
 > ⚠️ This project is in early development. The directory structure and APIs may change. Contributions are welcome.
 
-## ✨ Planned Features
-
-| Module | Description | Status |
-| --- | --- | --- |
-| `processing` | General image processing: grayscale conversion, filtering & denoising, edge detection, morphology, color space conversion, thresholding, etc. | 🚧 In progress |
-| `camera` | Camera acquisition: USB camera streaming, industrial camera SDK wrappers, frame grabbing & recording | 📋 Planned |
-| `utils` | Common utilities: image I/O (Unicode path support), result visualization, shape/type conversion, etc. | 🚧 In progress |
 
 ## 📁 Directory Structure
 
@@ -20,22 +13,25 @@ A machine vision toolbox built on **Python + OpenCV**, focused on **general imag
 vision_tools/
 ├── vision_tools/            # Source package
 │   ├── __init__.py
-│   ├── processing/          # Image processing module
-│   ├── camera/              # Camera acquisition module
-│   └── utils/               # Common utilities
+│   ├── config.py            # Config loading (vision_tools.yaml)
+│   ├── processing/          # Image processing module (in development)
+│   ├── camera/              # Camera acquisition (grabbing/popup/web preview)
+│   └── utils/               # Common utilities (Unicode-path image I/O, snapshots, Feishu)
 ├── examples/                # Usage examples
-├── tests/                   # Unit tests
-├── docs/                    # Documentation
-├── requirements.txt         # Dependencies
+├── tests/                   # Unit tests (no real camera or network needed)
+├── docs/                    # Documentation (camera module: docs/camera.md)
+├── requirements.txt         # Runtime dependencies
 ├── pyproject.toml           # Packaging config
+├── vision_tools.yaml        # Runtime config (web server/snapshot dir/Feishu)
 └── README.md
 ```
 
 ## 🔧 Requirements
 
 - Python >= 3.9
-- OpenCV >= 4.5 (`opencv-contrib-python`)
-- NumPy
+- OpenCV >= 4.5 (`opencv-python`)
+- NumPy, PyYAML
+- Optional: [pten](https://gitee.com/bendell02/pten) (for the "Send to Feishu" button in web preview; installed from local source)
 
 ## 🚀 Installation
 
@@ -44,29 +40,40 @@ vision_tools/
 git clone https://gitee.com/bendell02/vision_tools.git
 cd vision_tools
 
-# Install dependencies
+# Install runtime dependencies
 pip install -r requirements.txt
 
 # Install in editable mode (for development)
 pip install -e .
+
+# For running tests, install dev dependencies (includes pytest)
+pip install -e ".[dev]"
 ```
 
 ## 📖 Quick Start
 
-The following API examples are planned (available once implemented):
+The camera module:
 
 ```python
 import vision_tools as vt
 
-# Image processing: read (Unicode path supported) → grayscale → edge detection
-img = vt.utils.imread("images/demo.png")
-gray = vt.processing.to_gray(img)
-edges = vt.processing.canny(gray, low=50, high=150)
+# List available cameras
+print(vt.camera.list_cameras())        # e.g. [0]
 
-# Camera acquisition: open a USB camera and grab one frame
+# Open a USB camera, grab one frame, save a snapshot (Unicode paths supported)
 with vt.camera.USBCamera(index=0, width=1280, height=720) as cam:
+    cam.warmup()                           # Discard first frames while auto-exposure settles
     frame = cam.grab()
+    vt.utils.save_snapshot(frame, "snapshots")
+
+# Popup preview: q/ESC to quit, s to take a snapshot
+vt.camera.show_popup(0)
+
+# Web preview: video stream + camera dropdown + snapshot button + send-to-Feishu button
+vt.camera.serve_web(index=0)
 ```
+
+See [docs/camera.md](docs/camera.md) for details and Feishu setup.
 
 ## 🤝 Contributing
 

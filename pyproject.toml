@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vision_tools"
+description = "基于 Python + OpenCV 的机器视觉工具库：通用图像处理与相机采集"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.9"
+authors = [{ name = "bendell02" }]
+dynamic = ["version", "dependencies"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[tool.setuptools.dynamic]
+version = { attr = "vision_tools.__version__" }
+# 运行时依赖以 requirements.txt 为唯一来源
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+include = ["vision_tools*"]
+
+[tool.setuptools.package-data]
+"vision_tools.camera" = ["static/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# 未 pip install -e . 时也能从仓库根直接跑 pytest
+pythonpath = ["."]
