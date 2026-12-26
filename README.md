@@ -14,15 +14,16 @@ vision_tools/
 ├── vision_tools/            # 源码包
 │   ├── __init__.py
 │   ├── config.py            # 配置加载（vision_tools.yaml）
+│   ├── logging_setup.py     # 包级日志（彩色控制台 + 轮转文件）
 │   ├── processing/          # 图像处理模块（开发中）
 │   ├── camera/              # 相机采集（抓帧/弹窗/网页预览）
 │   └── utils/               # 通用工具（中文路径图像读写、快照、飞书通知）
 ├── examples/                # 使用示例
 ├── tests/                   # 单元测试（不依赖真实相机与网络）
-├── docs/                    # 文档（相机模块详见 docs/camera.md）
+├── docs/                    # 文档
 ├── requirements.txt         # 运行时依赖列表
 ├── pyproject.toml           # 打包配置
-├── vision_tools.yaml        # 运行配置（网页服务/截图目录/飞书）
+├── vision_tools.yaml        # 运行配置（网页服务/截图目录/飞书/日志）
 └── README.md
 ```
 
@@ -73,7 +74,16 @@ vt.camera.show_popup(0)
 vt.camera.serve_web(index=0)
 ```
 
-更多用法与飞书配置见 [docs/camera.md](docs/camera.md)。
+日志系统（import 即生效：彩色控制台 + 轮转文件 `vision_tools.log`）：
+
+```python
+import vision_tools as vt
+
+vt.logger.info("hello vision_tools")         # 直接用包级 logger
+vt.setup_logging("logs/app.log", debug=True) # 自定义路径 / 放开 DEBUG
+```
+
+更多用法与飞书配置见 [docs/camera.md](docs/camera.md)，日志系统详见 [docs/logging.md](docs/logging.md)。
 
 ## 🤝 贡献
 

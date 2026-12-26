@@ -25,6 +25,10 @@ class FakeCap:
     def set(self, prop, value):
         self.props[prop] = value
 
+    def get(self, prop):
+        # USBCamera 打开时的日志会读 width/height/fps 属性
+        return self.props.get(prop, 0)
+
     def read(self):
         self.reads += 1
         if not self.opened or self.released or not self.read_ok:

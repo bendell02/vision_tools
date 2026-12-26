@@ -1,12 +1,28 @@
-"""测试公共夹具：假相机与测试帧，单元测试不依赖真实硬件。"""
+"""测试公共夹具：日志与配置隔离、假相机与测试帧，单元测试不依赖真实硬件。"""
 
 import numpy as np
 import pytest
 
+from vision_tools import config, setup_logging
 from vision_tools.camera import CameraError
 
 # 约定：索引 999 表示「不存在的相机」，构造时抛 CameraError
 UNAVAILABLE_INDEX = 999
+
+
+@pytest.fixture(autouse=True, scope="session")
+def package_log_to_tmp(tmp_path_factory):
+    """整个测试会话把包文件日志切到临时目录，避免仓库根落下 vision_tools.log。"""
+    setup_logging(str(tmp_path_factory.mktemp("logs") / "tests.log"))
+    yield
+
+
+@pytest.fixture
+def isolated_config(tmp_path, monkeypatch):
+    """隔离配置查找链：CWD 与仓库根都指向空临时目录，避免读到真实配置。"""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(config, "_REPO_ROOT", tmp_path / "repo")
+    return tmp_path
 
 
 def make_frame(width=64, height=48, value=128):

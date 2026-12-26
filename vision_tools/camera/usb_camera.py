@@ -4,6 +4,8 @@ import platform
 
 import cv2
 
+from ..logging_setup import logger
+
 
 class CameraError(RuntimeError):
     """相机打开或读帧失败。"""
@@ -47,6 +49,8 @@ class USBCamera:
             self._cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         if fps:
             self._cap.set(cv2.CAP_PROP_FPS, fps)
+        msg = f"已打开相机 index={self.index}: {self.width}x{self.height}@{self.fps:.1f}fps"
+        logger.info(msg)
 
     def grab(self):
         """抓取一帧，返回 BGR ndarray。
@@ -99,6 +103,7 @@ class USBCamera:
         if self._cap is not None:
             self._cap.release()
             self._cap = None
+            logger.debug(f"已释放相机 index={self.index}")
 
     def __enter__(self):
         return self
@@ -138,4 +143,5 @@ def list_cameras(max_index=5, backend=None, verify=True, exclude=()):
             found.append(index)
         finally:
             cap.release()
+    logger.debug(f"探测到可用相机: {found}")
     return found

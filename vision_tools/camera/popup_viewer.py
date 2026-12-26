@@ -8,6 +8,7 @@ import time
 import cv2
 
 from ..config import get_section, load_config
+from ..logging_setup import logger
 from ..utils.image_io import DEFAULT_SNAPSHOT_DIR, save_snapshot
 from .usb_camera import CameraError, USBCamera
 
@@ -34,7 +35,7 @@ def show_popup(camera=0, window="vision_tools camera", snapshot_dir=None, max_fp
             try:
                 frame = cam.grab()
             except CameraError as e:
-                print(f"相机读取失败，退出预览: {e}")
+                logger.error(f"相机读取失败，退出预览: {e}")
                 break
             cv2.imshow(window, frame)
 
@@ -43,7 +44,7 @@ def show_popup(camera=0, window="vision_tools camera", snapshot_dir=None, max_fp
                 break
             if key == ord("s"):
                 path = save_snapshot(frame, snapshot_dir)
-                print(f"截图已保存: {path.resolve()}")
+                logger.info(f"截图已保存: {path.resolve()}")
 
             if interval:
                 rest = interval - (time.perf_counter() - started)

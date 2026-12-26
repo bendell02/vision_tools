@@ -14,15 +14,16 @@ vision_tools/
 ├── vision_tools/            # Source package
 │   ├── __init__.py
 │   ├── config.py            # Config loading (vision_tools.yaml)
+│   ├── logging_setup.py     # Package logging (colored console + rotating file)
 │   ├── processing/          # Image processing module (in development)
 │   ├── camera/              # Camera acquisition (grabbing/popup/web preview)
 │   └── utils/               # Common utilities (Unicode-path image I/O, snapshots, Feishu)
 ├── examples/                # Usage examples
 ├── tests/                   # Unit tests (no real camera or network needed)
-├── docs/                    # Documentation (camera module: docs/camera.md)
+├── docs/                    # Documentation
 ├── requirements.txt         # Runtime dependencies
 ├── pyproject.toml           # Packaging config
-├── vision_tools.yaml        # Runtime config (web server/snapshot dir/Feishu)
+├── vision_tools.yaml        # Runtime config (web server/snapshot dir/Feishu/logging)
 └── README.md
 ```
 
@@ -73,7 +74,16 @@ vt.camera.show_popup(0)
 vt.camera.serve_web(index=0)
 ```
 
-See [docs/camera.md](docs/camera.md) for details and Feishu setup.
+Logging (active on import: colored console + rotating file `vision_tools.log`):
+
+```python
+import vision_tools as vt
+
+vt.logger.info("hello vision_tools")         # Use the package logger directly
+vt.setup_logging("logs/app.log", debug=True) # Custom path / enable DEBUG
+```
+
+See [docs/camera.md](docs/camera.md) for details and Feishu setup, and [docs/logging.md](docs/logging.md) for the logging system.
 
 ## 🤝 Contributing
 

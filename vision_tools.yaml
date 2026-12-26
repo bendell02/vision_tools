@@ -10,6 +10,12 @@ camera:
   # 截图保存目录（相对路径按运行时工作目录解析）
   snapshot_dir: snapshots
 
+log:
+  # 日志文件路径（相对路径按 import 时工作目录解析），缺省 vision_tools.log；细节见 docs/logging.md
+  # path: logs/vision_tools.log
+  # true 放开 DEBUG 级别日志，缺省 false（INFO）
+  debug: false
+
 feishu:
   # 发送方式（两种都支持发送截图图片；图片上传均需 pten keys [fs] 段的 app_id/app_secret）：
   #   bot - 群自定义机器人 webhook，发送到群聊
