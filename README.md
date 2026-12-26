@@ -17,7 +17,7 @@ vision_tools/
 │   ├── logging_setup.py     # 包级日志（彩色控制台 + 轮转文件）
 │   ├── processing/          # 图像处理模块（开发中）
 │   ├── camera/              # 相机采集（抓帧/弹窗/网页预览）
-│   └── utils/               # 通用工具（中文路径图像读写、快照、飞书通知）
+│   └── utils/               # 通用工具（中文路径图像读写、快照、视频处理、飞书通知）
 ├── examples/                # 使用示例
 ├── tests/                   # 单元测试（不依赖真实相机与网络）
 ├── docs/                    # 文档
@@ -33,6 +33,8 @@ vision_tools/
 - OpenCV >= 4.5（`opencv-python`）
 - NumPy、PyYAML
 - 可选：[pten](https://gitee.com/bendell02/pten)（网页预览的"发送到飞书"功能，本机源码安装）
+- 可选：ffmpeg 系统命令（视频转码/裁剪/字幕烧录，`winget install ffmpeg` 或 `sudo apt install ffmpeg`）
+- 可选：faster-whisper（视频语音转字幕，`pip install faster-whisper` 或 `pip install -e ".[video]"`）
 
 ## 🚀 安装
 
@@ -49,6 +51,9 @@ pip install -e .
 
 # 需要运行测试时，安装开发依赖（含 pytest）
 pip install -e ".[dev]"
+
+# 可选：视频语音转字幕所需的 faster-whisper
+pip install -e ".[video]"
 ```
 
 ## 📖 快速开始
@@ -74,6 +79,23 @@ vt.camera.show_popup(0)
 vt.camera.serve_web(index=0)
 ```
 
+视频处理（抽帧只依赖 OpenCV；转码/裁剪/字幕烧录需系统 ffmpeg；语音转字幕需 faster-whisper）：
+
+```python
+import vision_tools as vt
+
+# 抽帧：每 10 帧存一张，文件名对应原视频帧号（000000.jpg, 000010.jpg, ...）
+paths = vt.utils.video_to_frames("input.mp4", "frames", step=10)
+
+# 转码为 MP4（H.264/AAC）/ 裁掉开头 13 秒
+vt.utils.convert_to_mp4("input.webm", "output.mp4")
+vt.utils.trim_start("input.mp4", 13)                # 默认输出 input_trimmed.mp4
+
+# 语音转字幕并烧录进视频
+srt = vt.utils.video_to_srt("input.mp4", language="zh")
+vt.utils.burn_subtitle("input.mp4", srt)            # 默认输出 input_sub.mp4
+```
+
 日志系统（import 即生效：彩色控制台 + 轮转文件 `vision_tools.log`）：
 
 ```python
@@ -83,7 +105,7 @@ vt.logger.info("hello vision_tools")         # 直接用包级 logger
 vt.setup_logging("logs/app.log", debug=True) # 自定义路径 / 放开 DEBUG
 ```
 
-更多用法与飞书配置见 [docs/camera.md](docs/camera.md)，日志系统详见 [docs/logging.md](docs/logging.md)。
+更多用法与飞书配置见 [docs/camera.md](docs/camera.md)，视频处理详见 [docs/video.md](docs/video.md)，日志系统详见 [docs/logging.md](docs/logging.md)。
 
 ## 🤝 贡献
 

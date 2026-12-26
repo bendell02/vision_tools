@@ -13,6 +13,8 @@ dynamic = ["version", "dependencies"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+# 视频语音转字幕（video_to_srt）可选依赖: pip install -e ".[video]"
+video = ["faster-whisper"]
 
 [tool.setuptools.dynamic]
 version = { attr = "vision_tools.__version__" }

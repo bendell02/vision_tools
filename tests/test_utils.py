@@ -1,5 +1,6 @@
-"""utils.image_io 单元测试：中文路径读写与快照保存。"""
+"""utils.image_io 单元测试：中文路径读写、编码参数与快照保存。"""
 
+import cv2
 import numpy as np
 import pytest
 
@@ -25,6 +26,17 @@ def test_imwrite_without_extension_encodes_png(tmp_path, frame):
     imwrite(path, frame)
     loaded = imread(path)
     assert np.array_equal(loaded, frame)
+
+
+def test_imwrite_with_jpeg_params(tmp_path):
+    rng = np.random.default_rng(0)
+    noise = rng.integers(0, 256, (48, 64, 3), dtype=np.uint8)  # 噪声图让质量差异可测
+    high = tmp_path / "high.jpg"
+    low = tmp_path / "low.jpg"
+    imwrite(high, noise, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    imwrite(low, noise, [cv2.IMWRITE_JPEG_QUALITY, 10])
+    assert low.stat().st_size < high.stat().st_size  # params 确实传到了编码器
+    assert imread(high) is not None
 
 
 def test_imread_missing_file_raises(tmp_path):

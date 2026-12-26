@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目现状
 
-vision_tools 是一个基于 Python + OpenCV 的机器视觉工具库，聚焦**通用图像处理**与**相机采集**。camera、utils（含飞书通知）与包级日志系统（logging_setup）已实现并有单元测试；processing 尚未实现（规划中）。测试全部 mock，不依赖真实相机与网络。
+vision_tools 是一个基于 Python + OpenCV 的机器视觉工具库，聚焦**通用图像处理**与**相机采集**。camera、utils（含飞书通知、视频处理）与包级日志系统（logging_setup）已实现并有单元测试；processing 尚未实现（规划中）。测试全部 mock，不依赖真实相机、ffmpeg、whisper 模型与网络。
 
 ## 规划架构
 
@@ -13,7 +13,7 @@ vision_tools 是一个基于 Python + OpenCV 的机器视觉工具库，聚焦**
 - 源码包 `vision_tools/`，包含三个子模块：
   - `processing/` — 图像处理（灰度化、滤波、边缘检测、形态学、颜色空间转换、阈值分割），规划中
   - `camera/` — 相机采集与预览（抓帧/弹窗/网页 MJPEG），接口与配置详见 docs/camera.md
-  - `utils/` — 中文路径图像读写、快照、飞书通知（可选依赖 pten）
+  - `utils/` — 中文路径图像读写、快照、视频处理（抽帧/转码/裁剪/字幕，依赖外部 ffmpeg 命令与可选 faster-whisper）、飞书通知（可选依赖 pten）
 - 包顶层模块：`config.py`（vision_tools.yaml 加载）、`logging_setup.py`（包级日志 `logger` / `setup_logging`，彩色控制台 + 轮转文件，import 即生效，详见 docs/logging.md）
 - 顶层目录：`examples/`（示例）、`tests/`（单元测试）、`docs/`（文档）
 - 配置文件使用为 `vision_tools.yaml`

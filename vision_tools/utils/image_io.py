@@ -25,17 +25,19 @@ def imread(path, flags=cv2.IMREAD_COLOR):
     return cv2.imdecode(data, flags)
 
 
-def imwrite(path, img):
+def imwrite(path, img, params=None):
     """保存图像，支持中文路径；父目录不存在时自动创建。
 
     :param path: 目标文件路径，扩展名决定编码格式（无扩展名时按 .png 处理）
     :param img: BGR ndarray
+    :param params: cv2 编码参数列表（如 ``[cv2.IMWRITE_JPEG_QUALITY, 95]``），
+        None 表示用编码器默认值
     :return: True
     :raises OSError: 编码失败
     """
     path = Path(path)
     ext = path.suffix or ".png"
-    ok, buf = cv2.imencode(ext, img)
+    ok, buf = cv2.imencode(ext, img, params or [])
     if not ok:
         raise OSError(f"图像编码失败: {ext}")
     path.parent.mkdir(parents=True, exist_ok=True)
