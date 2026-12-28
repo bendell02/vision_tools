@@ -139,24 +139,19 @@
                 status('截图已保存: ' + data.path);
             } catch (e) { status('截图失败: ' + e.message, true); }
         };
-        $('feishu').onclick = async () => {
-            $('feishu').disabled = true;
-            status('正在截图并发送到飞书...');
-            try {
-                const data = await api('/api/feishu', { method: 'POST' });
-                status('已发送到飞书；截图保存于: ' + data.path);
-            } catch (e) { status('发送飞书失败: ' + e.message, true); }
-            finally { $('feishu').disabled = false; }
-        };
-        $('wecom').onclick = async () => {
-            $('wecom').disabled = true;
-            status('正在截图并发送到企微...');
-            try {
-                const data = await api('/api/wecom', { method: 'POST' });
-                status('已发送到企微；截图保存于: ' + data.path);
-            } catch (e) { status('发送企微失败: ' + e.message, true); }
-            finally { $('wecom').disabled = false; }
-        };
+        function bindSend(id, url, name) {
+            $(id).onclick = async () => {
+                $(id).disabled = true;
+                status('正在截图并发送到' + name + '...');
+                try {
+                    const data = await api(url, { method: 'POST' });
+                    status('已发送到' + name + '；截图保存于: ' + data.path);
+                } catch (e) { status('发送' + name + '失败: ' + e.message, true); }
+                finally { $(id).disabled = false; }
+            };
+        }
+        bindSend('feishu', '/api/feishu', '飞书');
+        bindSend('wecom', '/api/wecom', '企微');
         // 流意外断开（切换相机瞬间/服务重启）时自动重连
         $('video').onerror = () => {
             setTimeout(() => { $('video').src = '/stream?t=' + Date.now(); }, 2000);

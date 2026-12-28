@@ -16,7 +16,7 @@ from .logging_setup import DEFAULT_LOG_PATH, logger, setup_logging
 
 from . import camera, processing, utils
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "DEFAULT_LOG_PATH",

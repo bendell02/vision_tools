@@ -1,7 +1,7 @@
 """网页预览：标准库 HTTP 服务 + MJPEG 视频流，不引入额外 Web 框架。
 
 页面模板在 ``vision_tools/camera/static/index.html``，功能：视频显示、
-可用相机下拉框、截图按钮、发送到飞书按钮。
+可用相机下拉框、截图按钮、发送到飞书/企微按钮。
 
 HTTP 接口：
 
@@ -207,18 +207,16 @@ def _make_handler(manager, feishu_cfg, wecom_cfg):
                 elif path == "/api/snapshot":
                     self._handle_snapshot()
                 elif path == "/api/feishu":
-                    self._handle_feishu()
+                    self._handle_send(FeishuNotifier, feishu_cfg)
                 elif path == "/api/wecom":
-                    self._handle_wecom()
+                    self._handle_send(WecomNotifier, wecom_cfg)
                 else:
                     self._send_json({"error": f"未知路径: {path}"}, status=404)
             except CameraError as e:
                 self._send_json({"error": str(e)}, status=503)
-            except FeishuError as e:
+            except (FeishuError, WecomError) as e:
                 self._send_json({"error": str(e)}, status=502)
-            except WecomError as e:
-                self._send_json({"error": str(e)}, status=502)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 # 兜底：未预期异常也必须返回响应，否则连接被直接断开，
                 # 前端 fetch 只能看到 "Failed to fetch"，无从排查
                 logger.exception(f"处理 POST {path} 时发生未预期异常")
@@ -237,18 +235,10 @@ def _make_handler(manager, feishu_cfg, wecom_cfg):
             snapshot_path = manager.snapshot()
             self._send_json({"ok": True, "path": str(snapshot_path)})
 
-        def _handle_feishu(self):
-            # 先本地保存一份，再发送；发送失败时截图仍在，响应里带上路径
+        def _handle_send(self, notifier_cls, cfg):
+            # 飞书/企微共用：先本地保存一份，再发送；失败时截图仍在，响应里带上路径
             snapshot_path = manager.snapshot()
-            notifier = FeishuNotifier(feishu_cfg)
-            caption = f"相机 index={manager.index} 截图，已存 {snapshot_path}"
-            notifier.send_snapshot(snapshot_path, caption=caption)
-            self._send_json({"ok": True, "path": str(snapshot_path)})
-
-        def _handle_wecom(self):
-            # 同 _handle_feishu：先本地保存，再发送，失败时截图仍在
-            snapshot_path = manager.snapshot()
-            notifier = WecomNotifier(wecom_cfg)
+            notifier = notifier_cls(cfg)
             caption = f"相机 index={manager.index} 截图，已存 {snapshot_path}"
             notifier.send_snapshot(snapshot_path, caption=caption)
             self._send_json({"ok": True, "path": str(snapshot_path)})

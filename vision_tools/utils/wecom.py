@@ -16,23 +16,11 @@ pten 是**可选依赖**（本机安装，不在 requirements.txt 中），本�
 （复制为 ``vision_tools.yaml`` 使用；运行配置已 gitignore）。
 """
 
-from pathlib import Path
+from ._pten_notifier import PtenNotifier
 
 
 class WecomError(RuntimeError):
     """pten 缺失、配置不全或企业微信接口调用失败。"""
-
-
-def _import_pten():
-    """惰性导入 pten 中用到的名字，未安装时给出可操作的提示。"""
-    try:
-        from pten.base_api import ApiException
-        from pten.wwmessager import AppMsgSender, BotMsgSender
-    except ImportError as e:
-        raise WecomError(
-            "发送企业微信消息需要 pten 库，请先安装（pip install pten）"
-        ) from e
-    return BotMsgSender, AppMsgSender, ApiException
 
 
 def _as_id_list(value):
@@ -46,7 +34,7 @@ def _as_id_list(value):
     return [value] if isinstance(value, str) else list(value)
 
 
-class WecomNotifier:
+class WecomNotifier(PtenNotifier):
     """企业微信通知发送器，直接调用 pten 的 send_text / send_image 接口。
 
     :param config: ``vision_tools.yaml`` 中 ``wecom`` 段的 dict，可用键：
@@ -58,60 +46,36 @@ class WecomNotifier:
     :raises WecomError: pten 未安装或 sender 不合法
     """
 
-    def __init__(self, config=None):
-        cfg = config or {}
-        self.sender_type = str(cfg.get("sender") or "bot").lower()
-        if self.sender_type not in ("bot", "app"):
-            raise WecomError(
-                f"wecom.sender 只能是 bot 或 app，当前为: {self.sender_type}"
-            )
+    error_class = WecomError
+    channel_name = "企业微信"
+    config_section = "wecom"
 
-        BotMsgSender, AppMsgSender, ApiException = _import_pten()
-        self._api_exception = ApiException
+    def _import_pten(self):
+        """惰性导入 pten 中用到的名字，未安装时给出可操作的提示。"""
+        try:
+            from pten.base_api import ApiException
+            from pten.wwmessager import AppMsgSender, BotMsgSender
+        except ImportError as e:
+            msg = "发送企业微信消息需要 pten 库，请先安装（pip install pten）"
+            raise WecomError(msg) from e
+        return BotMsgSender, AppMsgSender, ApiException
+
+    def _build_sender(self, bot_cls, app_cls, cfg):
         keys_filepath = cfg.get("keys_filepath") or None
-        self._send_kwargs = {}
-        try:
-            if self.sender_type == "bot":
-                # webhook_key 未配置（None）时由 pten 回退其 [ww] 段的默认值
-                self._sender = BotMsgSender(
-                    keys_filepath=keys_filepath,
-                    webhook_key=cfg.get("webhook_key") or None,
-                )
-            else:
-                self._sender = AppMsgSender(keys_filepath=keys_filepath)
-                # 接收者全部缺省（空 kwargs）时由 pten 默认发全体成员（@all）
-                for key in ("touser", "toparty", "totag"):
-                    ids = _as_id_list(cfg.get(key))
-                    if ids:
-                        self._send_kwargs[key] = ids
-                if cfg.get("chatid"):
-                    self._send_kwargs["chatid"] = str(cfg["chatid"])
-        except Exception as e:
-            # pten 构造期错误（keys 文件缺失、[ww] 段缺键等）不经 _call 的包装，
-            # 在此统一转 WecomError：裸异常会击穿 HTTP 层，前端只见断连
-            raise WecomError(f"初始化企业微信发送器失败: {e}") from e
-
-    def send_text(self, text):
-        """发送纯文本消息。"""
-        return self._call("send_text", text)
-
-    def send_snapshot(self, image_path, caption=None):
-        """发送截图图片消息；caption 非空时先发一条文本。
-
-        :param image_path: 截图本地路径（企微图片限 JPG/PNG 且不超过 2MB）
-        :return: 企业微信接口响应 dict
-        :raises WecomError: 文件不存在或接口调用失败
-        """
-        path = Path(image_path)
-        if not path.is_file():
-            raise WecomError(f"截图文件不存在: {path}")
-        if caption:
-            self.send_text(caption)
-        return self._call("send_image", str(path))
-
-    def _call(self, method, *args):
-        """调用 pten sender 方法；app 模式接收者参数随 _send_kwargs 附加，错误包装为 WecomError。"""
-        try:
-            return getattr(self._sender, method)(*args, **self._send_kwargs)
-        except self._api_exception as e:
-            raise WecomError(f"企业微信接口调用失败: {e}") from e
+        if self.sender_type == "bot":
+            # webhook_key 未配置（None）时由 pten 回退其 [ww] 段的默认值
+            sender = bot_cls(
+                keys_filepath=keys_filepath,
+                webhook_key=cfg.get("webhook_key") or None,
+            )
+            return sender, {}
+        sender = app_cls(keys_filepath=keys_filepath)
+        send_kwargs = {}
+        # 接收者全部缺省（空 kwargs）时由 pten 默认发全体成员（@all）
+        for key in ("touser", "toparty", "totag"):
+            ids = _as_id_list(cfg.get(key))
+            if ids:
+                send_kwargs[key] = ids
+        if cfg.get("chatid"):
+            send_kwargs["chatid"] = str(cfg["chatid"])
+        return sender, send_kwargs
