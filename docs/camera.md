@@ -1,6 +1,6 @@
 # camera 相机采集模块
 
-USB 相机采集与预览，提供三种使用方式：抓帧、弹窗预览（cv2.imshow）、网页预览（MJPEG 流 + 相机切换 + 截图 + 飞书通知）。网页模板位于 `vision_tools/camera/static/index.html`。
+USB 相机采集与预览，提供三种使用方式：抓帧、弹窗预览（cv2.imshow）、网页预览（MJPEG 流 + 相机切换 + 截图 + 飞书/企微通知）。网页模板位于 `vision_tools/camera/static/index.html`。
 
 ## 快速开始
 
@@ -53,7 +53,7 @@ vt.camera.serve_web(index=0)
 
 - `serve_web(index=0, host=None, port=None, open_browser=True, config_path=None)` — 一行启动网页预览（阻塞）
 - `CameraWebServer(...)` — 同参数，供程序化控制：`url` 属性、`shutdown()` 方法、上下文管理器；传 `port=0` 由系统分配端口（实际端口读 `server.port`）
-- host / port / 截图目录 / 飞书配置默认读 `vision_tools.yaml`，参数可覆盖
+- host / port / 截图目录 / 飞书与企微配置默认读 `vision_tools.yaml`，参数可覆盖
 
 ### CameraManager — 线程安全相机管理器
 
@@ -73,14 +73,23 @@ vt.camera.serve_web(index=0)
 - `send_snapshot(image_path, caption=None)` — 发送截图图片消息（传本地文件路径，JPEG/PNG/BMP/WEBP 等，≤10MB）；caption 非空时先发一条文本
 - 失败抛 `FeishuError`（pten 未安装、配置不合法，以及包装后的 pten `ApiException`）
 
+### WecomNotifier — 企业微信通知（位于 `vision_tools.utils`）
+
+`WecomNotifier(config=None)`：config 为 `vision_tools.yaml` 的 `wecom` 段 dict。内部直接调用 pten 的 `send_text` / `send_image` 接口，不自行管理企业微信 API：
+
+- `send_text(text)` — 发送文本消息
+- `send_snapshot(image_path, caption=None)` — 发送截图图片消息（企微图片限 **JPG/PNG 且 ≤2MB**，截图 PNG 一般满足）；caption 非空时先发一条文本
+- 失败抛 `WecomError`（pten 未安装、配置不合法，以及包装后的 pten `ApiException`/`ValidationError`）
+
 ## 网页接口
 
-- `GET /` — 预览页面（视频、相机下拉框、截图/飞书按钮）
+- `GET /` — 预览页面（视频、相机下拉框、截图/飞书/企微按钮）
 - `GET /stream` — MJPEG 流（`multipart/x-mixed-replace`，约 25fps）
 - `GET /api/cameras` — 返回 `{"cameras": [0, 1], "current": 0}`；当前使用中的相机始终包含在列表里，且不会被重复探测（避免干扰活动视频流）
 - `POST /api/select` — 请求体 `{"index": 1}`，切换相机（惰性打开，下一帧生效）
 - `POST /api/snapshot` — 保存截图，返回 `{"path": "..."}`
 - `POST /api/feishu` — 保存截图并发送飞书，返回 `{"path": "..."}`；飞书失败返回 502 + `error`
+- `POST /api/wecom` — 保存截图并发送企微，返回 `{"path": "..."}`；企微失败返回 502 + `error`
 
 ## 配置文件
 
@@ -98,16 +107,33 @@ feishu:
   keys_filepath: D:/path/to/pten_keys.ini  # pten keys 文件；缺省按 pten 规则解析
   # receive_id: ou_xxx          # app 模式接收者，缺省读 pten [fs] 段
   # receive_id_type: open_id
+
+wecom:
+  sender: bot           # bot（webhook 发群聊）/ app（自建应用发给指定接收者）
+  # webhook_key: xxxxxxxx-xxxx  # bot 模式，缺省读 pten [ww] 段
+  # touser: ZhangSan            # app 模式接收者（字符串或列表），toparty/totag 同理
+  # chatid: wrxxxx              # app 模式群聊 ID，优先于 touser/toparty/totag
 ```
 
-## 飞书通知配置
+## 飞书 / 企业微信通知配置
 
-发送能力由 [pten](https://gitee.com/bendell02/pten) 库提供（**可选依赖**，本机源码安装：`pip install -e <pten目录>`）。两种模式**均支持发送截图图片**——图片上传由 pten 以应用身份完成，因此都需要 pten keys 文件 `[fs]` 段配置 `app_id` / `app_secret`：
+发送能力由 [pten](https://gitee.com/bendell02/pten) 库提供（**可选依赖**，本机源码安装：`pip install -e <pten目录>`）。
+
+### 飞书（`feishu` 段）
+
+两种模式**均支持发送截图图片**——图片上传由 pten 以应用身份完成，因此都需要 pten keys 文件 `[fs]` 段配置 `app_id` / `app_secret`：
 
 - `bot` — 群自定义机器人 webhook，发送到群聊（凭证：`[fs] webhook_key`）
 - `app` — 自建应用发送给指定接收者；接收者取 `feishu.receive_id` 配置，缺省回退 pten `[fs]` 段的 `receive_id`
 
 app 模式要求飞书自建应用开通权限：发送消息（`im:message`）与上传图片素材（`im:resource`）。
+
+### 企业微信（`wecom` 段）
+
+图片消息限 **JPG/PNG 且 ≤2MB**（快照保存的 PNG 一般满足；超限或格式不符时 pten 校验失败，错误会显示在页面状态栏）：
+
+- `bot` — 群机器人 webhook，发送到群聊（凭证：pten keys `[ww]` 段 `webhook_key`；直接配置 `wecom.webhook_key` 则**无需 keys 文件**）
+- `app` — 自建应用发送给指定接收者：`wecom.touser` / `toparty` / `totag`（字符串或列表），或 `chatid`（群聊，优先于前三者）；全部缺省时默认发全体成员（`@all`）。凭证：pten keys `[ww]` 段 `corpid` / `app_secret` / `app_agentid`
 
 ## 单元测试
 
@@ -115,7 +141,7 @@ app 模式要求飞书自建应用开通权限：发送消息（`im:message`）�
 
 - `CameraManager(camera_factory=...)` 注入假相机
 - `CameraWebServer(port=0, open_browser=False, manager=...)` 起临时服务，用 `urllib` 访问各接口
-- `FeishuNotifier` 通过替换 `sys.modules` 中的 pten 模块打桩
+- `FeishuNotifier` / `WecomNotifier` 通过替换 `sys.modules` 中的 pten 模块打桩
 
 运行：`pytest tests/ -v`（安装 `pip install -e ".[dev]"` 后）。
 
@@ -124,5 +150,7 @@ app 模式要求飞书自建应用开通权限：发送消息（`im:message`）�
 - **相机打不开**：确认索引正确（`list_cameras()`）；被其他程序（如相机应用）占用时先关闭；Windows 隐私设置需允许桌面应用访问相机
 - **抓拍的图偏暗/偏色**：相机刚打开时自动曝光未收敛，先 `cam.warmup()` 再 `grab()`
 - **端口被占用**：改 `vision_tools.yaml` 的 `camera.web.port`，或 `serve_web(port=0)` 自动分配
-- **网页有画面但按钮无响应**：查看浏览器控制台与终端报错；`/api/feishu` 返回 502 时错误信息会显示在页面状态栏
+- **网页有画面但按钮无响应**：查看浏览器控制台与终端报错；`/api/feishu`、`/api/wecom` 返回 502 时错误信息会显示在页面状态栏
+- **状态栏显示 "Failed to fetch"**：请求未得到任何响应，通常是预览服务已退出或崩溃；查看运行服务的终端与 `vision_tools.log`、`pten.log`
 - **飞书发送失败**：未安装 pten、keys 文件路径不对、bot 模式缺 app_id/app_secret（图片上传需要）、app 权限不足、receive_id 未配置等，状态栏会展示具体错误
+- **企微发送失败**：未安装 pten、keys 文件缺 `[ww]` 段凭证（bot：`webhook_key`；app：`corpid`/`app_secret`/`app_agentid`）、图片不是 JPG/PNG 或超过 2MB、webhook key 失效等，状态栏会展示具体错误

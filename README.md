@@ -17,13 +17,13 @@ vision_tools/
 │   ├── logging_setup.py     # 包级日志（彩色控制台 + 轮转文件）
 │   ├── processing/          # 图像处理模块（开发中）
 │   ├── camera/              # 相机采集（抓帧/弹窗/网页预览）
-│   └── utils/               # 通用工具（中文路径图像读写、快照、视频处理、飞书通知）
+│   └── utils/               # 通用工具（中文路径图像读写、快照、视频处理、飞书/企微通知）
 ├── examples/                # 使用示例
 ├── tests/                   # 单元测试（不依赖真实相机与网络）
 ├── docs/                    # 文档
 ├── requirements.txt         # 运行时依赖列表
 ├── pyproject.toml           # 打包配置
-├── vision_tools.yaml        # 运行配置（网页服务/截图目录/飞书/日志）
+├── vision_tools_example.yaml # 配置示例（复制为 vision_tools.yaml 使用；运行配置可能含密钥，已 gitignore）
 └── README.md
 ```
 
@@ -32,7 +32,7 @@ vision_tools/
 - Python >= 3.9
 - OpenCV >= 4.5（`opencv-python`）
 - NumPy、PyYAML
-- 可选：[pten](https://gitee.com/bendell02/pten)（网页预览的"发送到飞书"功能，本机源码安装）
+- 可选：[pten](https://gitee.com/bendell02/pten)（网页预览的"发送到飞书/企微"功能，本机源码安装）
 - 可选：ffmpeg 系统命令（视频转码/裁剪/字幕烧录，`winget install ffmpeg` 或 `sudo apt install ffmpeg`）
 - 可选：faster-whisper（视频语音转字幕，`pip install faster-whisper` 或 `pip install -e ".[video]"`）
 
@@ -54,6 +54,9 @@ pip install -e ".[dev]"
 
 # 可选：视频语音转字幕所需的 faster-whisper
 pip install -e ".[video]"
+
+# 复制配置示例为运行配置，按需修改（vision_tools.yaml 可能含密钥，已被 .gitignore）
+cp vision_tools_example.yaml vision_tools.yaml
 ```
 
 ## 📖 快速开始
@@ -75,7 +78,7 @@ with vt.camera.USBCamera(index=0, width=1280, height=720) as cam:
 # 弹窗预览：q/ESC 退出，s 截图
 vt.camera.show_popup(0)
 
-# 网页预览：视频流 + 相机下拉框 + 截图按钮 + 发送到飞书按钮
+# 网页预览：视频流 + 相机下拉框 + 截图按钮 + 发送到飞书/企微按钮
 vt.camera.serve_web(index=0)
 ```
 
@@ -105,7 +108,7 @@ vt.logger.info("hello vision_tools")         # 直接用包级 logger
 vt.setup_logging("logs/app.log", debug=True) # 自定义路径 / 放开 DEBUG
 ```
 
-更多用法与飞书配置见 [docs/camera.md](docs/camera.md)，视频处理详见 [docs/video.md](docs/video.md)，日志系统详见 [docs/logging.md](docs/logging.md)。
+更多用法与飞书/企微配置见 [docs/camera.md](docs/camera.md)，视频处理详见 [docs/video.md](docs/video.md)，日志系统详见 [docs/logging.md](docs/logging.md)。
 
 ## 🤝 贡献
 

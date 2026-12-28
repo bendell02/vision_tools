@@ -126,3 +126,17 @@ def test_missing_pten_raises_helpful_error(monkeypatch):
     monkeypatch.setitem(sys.modules, "pten.base_api", None)
     with pytest.raises(FeishuError, match="pten"):
         FeishuNotifier()
+
+
+def test_sender_init_error_wrapped_as_feishu_error(fake_pten, monkeypatch):
+    """pten 构造期裸异常（如 keys 文件缺失）须包装为 FeishuError。
+
+    裸异常会击穿 HTTP 层的 except 链，连接无响应断开，前端只见 "Failed to fetch"。
+    """
+
+    def boom(**kwargs):
+        raise FileNotFoundError("Can not find keys file, tried: pten_keys.ini")
+
+    monkeypatch.setattr(sys.modules["pten.fs_messager"], "FsBotMsgSender", boom)
+    with pytest.raises(FeishuError, match="初始化飞书发送器失败"):
+        FeishuNotifier()

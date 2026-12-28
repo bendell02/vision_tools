@@ -17,13 +17,13 @@ vision_tools/
 │   ├── logging_setup.py     # Package logging (colored console + rotating file)
 │   ├── processing/          # Image processing module (in development)
 │   ├── camera/              # Camera acquisition (grabbing/popup/web preview)
-│   └── utils/               # Common utilities (Unicode-path image I/O, snapshots, video processing, Feishu)
+│   └── utils/               # Common utilities (Unicode-path image I/O, snapshots, video processing, Feishu/WeCom notifications)
 ├── examples/                # Usage examples
 ├── tests/                   # Unit tests (no real camera or network needed)
 ├── docs/                    # Documentation
 ├── requirements.txt         # Runtime dependencies
 ├── pyproject.toml           # Packaging config
-├── vision_tools.yaml        # Runtime config (web server/snapshot dir/Feishu/logging)
+├── vision_tools_example.yaml # Config sample (copy to vision_tools.yaml; the runtime config may hold secrets and is gitignored)
 └── README.md
 ```
 
@@ -32,7 +32,7 @@ vision_tools/
 - Python >= 3.9
 - OpenCV >= 4.5 (`opencv-python`)
 - NumPy, PyYAML
-- Optional: [pten](https://gitee.com/bendell02/pten) (for the "Send to Feishu" button in web preview; installed from local source)
+- Optional: [pten](https://gitee.com/bendell02/pten) (for the "Send to Feishu/WeCom" buttons in web preview; installed from local source)
 - Optional: ffmpeg system command (video transcoding/trimming/subtitle burning; `winget install ffmpeg` or `sudo apt install ffmpeg`)
 - Optional: faster-whisper (speech-to-subtitle for videos; `pip install faster-whisper` or `pip install -e ".[video]"`)
 
@@ -54,6 +54,9 @@ pip install -e ".[dev]"
 
 # Optional: faster-whisper for video speech-to-subtitle
 pip install -e ".[video]"
+
+# Copy the sample config to the runtime config and edit as needed (vision_tools.yaml may contain secrets and is gitignored)
+cp vision_tools_example.yaml vision_tools.yaml
 ```
 
 ## 📖 Quick Start
@@ -75,7 +78,7 @@ with vt.camera.USBCamera(index=0, width=1280, height=720) as cam:
 # Popup preview: q/ESC to quit, s to take a snapshot
 vt.camera.show_popup(0)
 
-# Web preview: video stream + camera dropdown + snapshot button + send-to-Feishu button
+# Web preview: video stream + camera dropdown + snapshot button + send-to-Feishu/WeCom buttons
 vt.camera.serve_web(index=0)
 ```
 
@@ -105,7 +108,7 @@ vt.logger.info("hello vision_tools")         # Use the package logger directly
 vt.setup_logging("logs/app.log", debug=True) # Custom path / enable DEBUG
 ```
 
-See [docs/camera.md](docs/camera.md) for details and Feishu setup, [docs/video.md](docs/video.md) for video processing, and [docs/logging.md](docs/logging.md) for the logging system.
+See [docs/camera.md](docs/camera.md) for details and Feishu/WeCom setup, [docs/video.md](docs/video.md) for video processing, and [docs/logging.md](docs/logging.md) for the logging system.
 
 ## 🤝 Contributing
 

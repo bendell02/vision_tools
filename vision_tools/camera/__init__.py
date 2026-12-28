@@ -4,7 +4,8 @@
 - show_popup: cv2 弹窗预览（popup_viewer）
 - CameraWebServer / serve_web: 网页预览服务（web_viewer，页面模板 static/index.html）
 
-飞书通知在 utils 模块（``vision_tools.utils.FeishuNotifier``）。
+飞书/企业微信通知在 utils 模块（``vision_tools.utils.FeishuNotifier`` /
+``vision_tools.utils.WecomNotifier``）。
 """
 
 from .popup_viewer import show_popup

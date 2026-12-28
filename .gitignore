@@ -5,6 +5,8 @@ pten*.log
 snapshots/
 logs/
 vision_tools.log*
+vision_tools.yaml
+
 # Python
 __pycache__/
 *.py[cod]

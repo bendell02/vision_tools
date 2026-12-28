@@ -14,6 +14,7 @@ HTTP 接口：
 ``/api/select``  POST    切换相机 ``{"index": 0}``
 ``/api/snapshot`` POST   保存截图 ``{"path": "snapshots/....png"}``
 ``/api/feishu``  POST    截图并发送到飞书（依赖可选库 pten）
+``/api/wecom``   POST    截图并发送到企业微信（依赖可选库 pten）
 ===============  ======  =========================================
 """
 
@@ -28,8 +29,10 @@ from urllib.parse import urlparse
 import cv2
 
 from ..config import get_section, load_config
+from ..logging_setup import logger
 from ..utils.feishu import FeishuError, FeishuNotifier
 from ..utils.image_io import DEFAULT_SNAPSHOT_DIR, save_snapshot
+from ..utils.wecom import WecomError, WecomNotifier
 from .usb_camera import CameraError, USBCamera, list_cameras
 
 # MJPEG 流帧率上限与 JPEG 质量
@@ -112,8 +115,8 @@ class CameraManager:
         self._consecutive_errors = 0
 
 
-def _make_handler(manager, feishu_cfg):
-    """构造绑定 CameraManager 与飞书配置的请求 Handler 类。"""
+def _make_handler(manager, feishu_cfg, wecom_cfg):
+    """构造绑定 CameraManager 与飞书/企微配置的请求 Handler 类。"""
     # 构造服务时读取并编码模板：文件缺失属于打包错误，尽早暴露；
     # 放在这里而非模块顶层，避免网页资源缺失连累整个包 import
     page_html = _load_page_html().encode("utf-8")
@@ -205,12 +208,21 @@ def _make_handler(manager, feishu_cfg):
                     self._handle_snapshot()
                 elif path == "/api/feishu":
                     self._handle_feishu()
+                elif path == "/api/wecom":
+                    self._handle_wecom()
                 else:
                     self._send_json({"error": f"未知路径: {path}"}, status=404)
             except CameraError as e:
                 self._send_json({"error": str(e)}, status=503)
             except FeishuError as e:
                 self._send_json({"error": str(e)}, status=502)
+            except WecomError as e:
+                self._send_json({"error": str(e)}, status=502)
+            except Exception as e:
+                # 兜底：未预期异常也必须返回响应，否则连接被直接断开，
+                # 前端 fetch 只能看到 "Failed to fetch"，无从排查
+                logger.exception(f"处理 POST {path} 时发生未预期异常")
+                self._send_json({"error": f"服务器内部错误: {e}"}, status=500)
 
         def _handle_select(self, body):
             try:
@@ -229,6 +241,14 @@ def _make_handler(manager, feishu_cfg):
             # 先本地保存一份，再发送；发送失败时截图仍在，响应里带上路径
             snapshot_path = manager.snapshot()
             notifier = FeishuNotifier(feishu_cfg)
+            caption = f"相机 index={manager.index} 截图，已存 {snapshot_path}"
+            notifier.send_snapshot(snapshot_path, caption=caption)
+            self._send_json({"ok": True, "path": str(snapshot_path)})
+
+        def _handle_wecom(self):
+            # 同 _handle_feishu：先本地保存，再发送，失败时截图仍在
+            snapshot_path = manager.snapshot()
+            notifier = WecomNotifier(wecom_cfg)
             caption = f"相机 index={manager.index} 截图，已存 {snapshot_path}"
             notifier.send_snapshot(snapshot_path, caption=caption)
             self._send_json({"ok": True, "path": str(snapshot_path)})
@@ -271,7 +291,7 @@ def _make_handler(manager, feishu_cfg):
 class CameraWebServer:
     """相机网页预览服务。
 
-    host/port/截图目录/飞书配置默认读 ``vision_tools.yaml``，参数可覆盖。
+    host/port/截图目录/飞书与企微配置默认读 ``vision_tools.yaml``，参数可覆盖。
 
     :param index: 初始相机索引
     :param host: 监听地址，默认配置或 127.0.0.1
@@ -304,7 +324,9 @@ class CameraWebServer:
         self._serving = False
 
         self.manager = manager or CameraManager(index=index, snapshot_dir=snapshot_dir)
-        handler = _make_handler(self.manager, get_section(cfg, "feishu"))
+        handler = _make_handler(
+            self.manager, get_section(cfg, "feishu"), get_section(cfg, "wecom")
+        )
         try:
             self._httpd = ThreadingHTTPServer((host, port), handler)
         except OSError as e:

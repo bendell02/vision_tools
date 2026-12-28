@@ -28,3 +28,18 @@ feishu:
   # 缺省读 pten keys 文件 [fs] 段的 receive_id / receive_id_type
   # receive_id: ou_xxxxxxxx
   # receive_id_type: open_id
+
+wecom:
+  # 发送方式（两种都支持发送截图图片；企微图片消息限 JPG/PNG 且不超过 2MB）：
+  #   bot - 群机器人 webhook，发送到群聊
+  #   app - 自建应用，发送给指定接收者（接收者全部缺省时发全体成员 @all）
+  sender: bot
+  # pten keys 文件路径，缺省解析规则同 feishu 段
+  # keys_filepath: D:/path/to/pten_keys.ini
+  # bot 模式的 webhook key，缺省读 pten keys 文件 [ww] 段的 webhook_key
+  # webhook_key: xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+  # app 模式的接收者（字符串或列表）：touser / toparty / totag；
+  # chatid 为群聊 ID，配置后优先于前三者。
+  # 凭证读 pten keys 文件 [ww] 段的 corpid / app_secret / app_agentid
+  # touser: ZhangSan
+  # chatid: wrxxxxxxxxxxxxxxxx

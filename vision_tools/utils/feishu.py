@@ -10,7 +10,8 @@ pten 是**可选依赖**（本机安装，不在 requirements.txt 中），本�
 - ``app``：自建应用直接发给指定接收者（receive_id）
 
 发送失败（含 pten 的 ApiException/ValidationError）统一包装为 FeishuError。
-配置示例见仓库根目录 ``vision_tools.yaml`` 的 ``feishu`` 段。
+配置示例见仓库根目录 ``vision_tools_example.yaml`` 的 ``feishu`` 段
+（复制为 ``vision_tools.yaml`` 使用；运行配置已 gitignore）。
 """
 
 from pathlib import Path
@@ -53,16 +54,21 @@ class FeishuNotifier:
         FsBotMsgSender, FsAppMsgSender, ApiException = _import_pten()
         self._api_exception = ApiException
         keys_filepath = cfg.get("keys_filepath") or None
-        if self.sender_type == "bot":
-            self._sender = FsBotMsgSender(keys_filepath=keys_filepath)
-            self._send_kwargs = {}
-        else:
-            self._sender = FsAppMsgSender(keys_filepath=keys_filepath)
-            # 接收者未配置（None）时由 pten 回退其 [fs] 段的默认值
-            self._send_kwargs = {
-                "receive_id": cfg.get("receive_id"),
-                "receive_id_type": cfg.get("receive_id_type"),
-            }
+        self._send_kwargs = {}
+        try:
+            if self.sender_type == "bot":
+                self._sender = FsBotMsgSender(keys_filepath=keys_filepath)
+            else:
+                self._sender = FsAppMsgSender(keys_filepath=keys_filepath)
+                # 接收者未配置（None）时由 pten 回退其 [fs] 段的默认值
+                self._send_kwargs = {
+                    "receive_id": cfg.get("receive_id"),
+                    "receive_id_type": cfg.get("receive_id_type"),
+                }
+        except Exception as e:
+            # pten 构造期错误（keys 文件缺失、[fs] 段缺键等）不经 _call 的包装，
+            # 在此统一转 FeishuError：裸异常会击穿 HTTP 层，前端只见断连
+            raise FeishuError(f"初始化飞书发送器失败: {e}") from e
 
     def send_text(self, text):
         """发送纯文本消息。"""

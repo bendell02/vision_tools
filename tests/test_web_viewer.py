@@ -11,7 +11,7 @@ from conftest import UNAVAILABLE_INDEX, FakeCamera
 
 from vision_tools.camera import CameraError, CameraWebServer, web_viewer
 from vision_tools.camera.web_viewer import CameraManager
-from vision_tools.utils import FeishuError
+from vision_tools.utils import FeishuError, WecomError
 
 
 @pytest.fixture
@@ -111,7 +111,13 @@ def test_manager_reopens_camera_after_repeated_errors():
 def test_index_page_has_ui_elements(server):
     with urllib.request.urlopen(base(server) + "/", timeout=10) as resp:
         html = resp.read().decode("utf-8")
-    for needle in ('<select id="cameras"', "/stream", "截图", "发送到飞书"):
+    for needle in (
+        '<select id="cameras"',
+        "/stream",
+        "截图",
+        "发送到飞书",
+        "发送到企微",
+    ):
         assert needle in html
 
 
@@ -215,6 +221,56 @@ def test_api_feishu_error_returns_502(server, monkeypatch):
     status, data = post_expect_error(base(server) + "/api/feishu")
     assert status == 502
     assert "pten" in data["error"]
+
+
+def test_api_wecom_ok(server, monkeypatch):
+    sent = {}
+
+    class FakeNotifier:
+        def __init__(self, cfg):
+            sent["cfg"] = cfg
+
+        def send_snapshot(self, image_path, caption=None):
+            sent["path"] = str(image_path)
+            sent["caption"] = caption
+            return {"errcode": 0}
+
+    monkeypatch.setattr(web_viewer, "WecomNotifier", FakeNotifier)
+    status, data = post_json(base(server) + "/api/wecom")
+    assert status == 200 and data["ok"] is True
+    assert Path(data["path"]).is_file()  # 发送前先本地保存
+    assert sent["path"] == data["path"]  # 发送的就是保存的截图文件
+    assert "index=0" in sent["caption"]
+
+
+def test_api_wecom_error_returns_502(server, monkeypatch):
+    class BadNotifier:
+        def __init__(self, cfg):
+            pass
+
+        def send_snapshot(self, image_path, caption=None):
+            raise WecomError("需要 pten 库才能发送企业微信消息")
+
+    monkeypatch.setattr(web_viewer, "WecomNotifier", BadNotifier)
+    status, data = post_expect_error(base(server) + "/api/wecom")
+    assert status == 502
+    assert "pten" in data["error"]
+
+
+def test_unexpected_handler_error_returns_500(server, monkeypatch):
+    """裸异常（非 CameraError/FeishuError/WecomError）须返回 500 JSON 而非断开连接。
+
+    断连时前端 fetch 只能看到 "Failed to fetch"，无从排查（回归测试）。
+    """
+
+    class BoomNotifier:
+        def __init__(self, cfg):
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(web_viewer, "WecomNotifier", BoomNotifier)
+    status, data = post_expect_error(base(server) + "/api/wecom")
+    assert status == 500
+    assert "boom" in data["error"]
 
 
 def test_unknown_get_path_404(server):

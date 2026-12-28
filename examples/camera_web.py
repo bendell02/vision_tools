@@ -6,6 +6,7 @@
 - 可用相机下拉框（支持切换）
 - 截图按钮（保存到 camera.snapshot_dir）
 - 发送到飞书按钮（需安装 pten 并配置 feishu 段，见 docs/camera.md）
+- 发送到企微按钮（需安装 pten 并配置 wecom 段，见 docs/camera.md）
 
 运行: python examples/camera_web.py [相机索引]
 """
