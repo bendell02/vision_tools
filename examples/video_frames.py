@@ -5,6 +5,8 @@
 
 import sys
 
+if not getattr(__spec__, "parent", None):  # 无包上下文（脚本直跑）时导入
+    import _bootstrap  # noqa: F401  # 免安装直接运行，详见 _bootstrap.py
 import vision_tools as vt
 
 
