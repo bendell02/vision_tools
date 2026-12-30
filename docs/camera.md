@@ -27,20 +27,24 @@ vt.camera.serve_web(index=0)
 
 ### USBCamera — USB 相机
 
-`USBCamera(index=0, width=None, height=None, fps=None, backend=None)`：构造时即打开相机，支持上下文管理器（退出自动释放）。Windows 下默认使用 `cv2.CAP_DSHOW` 后端（MSMF 打开慢且枚举易出幽灵设备），可用 `backend` 覆盖。
+`USBCamera(index=0, width=None, height=None, fps=None, backend=None, fourcc=None)`：构造时即打开相机，支持上下文管理器（退出自动释放）。Windows 下默认使用 `cv2.CAP_DSHOW` 后端（MSMF 打开慢且枚举易出幽灵设备），可用 `backend` 覆盖。像素格式缺省在 Linux 下自动尝试 **MJPG**、其他平台用驱动默认格式（原因见 `fourcc`）。
 
+- `fourcc` — 显式指定像素格式（4 字符串，如 `"MJPG"` / `"YUYV"`，区分大小写），所有平台生效。Linux 自动 MJPG 的原因：不少 UVC 相机的 YUYV 模式固件有缺陷（声称支持但不出流，`read()` 阻塞约 10 秒后失败），MJPG 是 UVC 标配格式且带宽占用更低；MJPG 有损，需要无损画面且设备 YUYV 正常时可传 `fourcc="YUYV"` 退出。非法值（非 4 字符串）在打开相机前抛 `ValueError`
+- 格式设置后回读驱动确认实际协商结果（`set()` 返回值跨 OpenCV 版本不完全可靠）：设备不支持时回落驱动默认格式——自动 MJPG 回落打 DEBUG、显式指定未生效打 WARNING。格式先于分辨率/帧率设置（部分驱动后改格式会重置分辨率）
 - `grab()` — 抓取一帧，返回 BGR ndarray；相机已释放或读帧失败抛 `CameraError`
 - `read()` — `grab()` 的别名，贴合 cv2 习惯
 - `warmup(frames=10)` — 丢弃开头若干帧，等待自动曝光/白平衡稳定。USB 相机刚打开时前几帧往往偏暗/偏亮、偏色，**单帧抓取场景建议先 warmup 再 grab**；持续取流场景会自然预热
 - `release()` — 释放相机，重复调用安全
-- `is_opened` / `width` / `height` / `fps` — 状态与只读属性
+- `is_opened` / `width` / `height` / `fps` / `fourcc` — 状态与只读属性（`fourcc` 为驱动回读的实际像素格式，已释放或未上报时为空串）
 
 ### list_cameras — 枚举可用相机
 
-`list_cameras(max_index=5, backend=None, verify=True, exclude=())`：探测索引 `0..max_index-1`，返回可用设备索引列表（升序）。
+`list_cameras(max_index=None, backend=None, verify=True, exclude=(), fourcc=None)`：探测可用相机，返回设备索引列表（升序）。
 
-- `verify=True` — 每个索引试读一帧，剔除「能打开但读不到帧」的设备
+- `max_index` — 探测的最大索引（不含）。缺省 `None`：Linux 枚举 `/dev/video*` 实际存在的设备节点（不漏高索引相机、不探测不存在的索引），其他平台探测 `0..4`；显式传入时探测 `0..max_index-1`
+- `verify=True` — 每个索引试读一帧，剔除「能打开但读不到帧」的设备（含相机附带的 metadata 节点）。探测与 `USBCamera` 用同一格式设置，避免误剔除「YUYV 坏但 MJPG 正常」的相机；仍不出流的坏设备试读一帧要等约 10 秒 V4L2 超时，探测会变慢
 - `exclude` — 跳过探测的索引集合。**使用中的相机务必排除**：在不少 Windows 相机驱动上，重复打开被占用的设备会干扰活动采集流（正在推流的读取被挂起，画面卡死）。网页端的刷新列表已自动排除当前相机
+- `fourcc` — 探测用像素格式，缺省与 `USBCamera` 一致；用 `USBCamera(fourcc=...)` 显式指定格式时探测也应传同一值，保证「探测能读」与「实际使用」一致
 
 ### show_popup — 弹窗预览
 
@@ -62,7 +66,7 @@ vt.camera.serve_web(index=0)
 - `frame()` — 抓帧（惰性打开）；连续读帧失败达到 `REOPEN_AFTER_ERRORS`（默认 10）次后自动释放相机、下次抓帧时重新打开（驱动挂起、拔插、休眠恢复等设备自愈）
 - `switch(index)` — 切换相机（惰性打开，下一帧生效）
 - `snapshot()` — 抓一帧保存到截图目录，返回文件 `Path`
-- `close()` — 释放相机
+- `close()` — 释放相机；之后 `frame()` / `switch()` 直接抛 `CameraError` 而不再惰性重开（残留流线程若重开相机，解释器退出时 cv2 会 abort）；关闭后残留的 `/stream` 线程立即静默退出，不打「读帧失败」WARNING
 - `camera_factory` — 构造参数，可注入假相机用于测试
 
 ### FeishuNotifier — 飞书通知（位于 `vision_tools.utils`）
@@ -148,6 +152,7 @@ app 模式要求飞书自建应用开通权限：发送消息（`im:message`）�
 ## 常见问题
 
 - **相机打不开**：确认索引正确（`list_cameras()`）；被其他程序（如相机应用）占用时先关闭；Windows 隐私设置需允许桌面应用访问相机
+- **网页能打开但没有画面**：查看终端与 `vision_tools.log` 中的 `视频流读帧失败` WARNING。常见原因：相机在当前像素格式下不出流（实际格式用 `cam.fourcc` 查看，可 `USBCamera(fourcc=...)` 显式指定）、被其他程序占用、索引不对（Linux 下多相机时 index 可能大于 4，如 `/dev/video8` 对应 index 8）
 - **抓拍的图偏暗/偏色**：相机刚打开时自动曝光未收敛，先 `cam.warmup()` 再 `grab()`
 - **端口被占用**：改 `vision_tools.yaml` 的 `camera.web.port`，或 `serve_web(port=0)` 自动分配
 - **网页有画面但按钮无响应**：查看浏览器控制台与终端报错；`/api/feishu`、`/api/wecom` 返回 502 时错误信息会显示在页面状态栏

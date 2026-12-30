@@ -76,3 +76,7 @@ class PtenNotifier:
             return getattr(self._sender, method)(*args, **self._send_kwargs)
         except self._api_exception as e:
             raise self.error_class(f"{self.channel_name}接口调用失败: {e}") from e
+        except (NotImplementedError, AttributeError) as e:
+            # 旧版 pten 缺方法实现抛裸 NotImplementedError，更旧的连方法属性都没有
+            msg = f"当前安装的 pten 版本过旧，未实现{self.channel_name} {method}，请升级 pten"
+            raise self.error_class(msg) from e

@@ -2,6 +2,7 @@
 
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -105,6 +106,25 @@ def test_manager_reopens_camera_after_repeated_errors():
     manager.close()
 
 
+def test_manager_close_prevents_reopen(fake_cameras):
+    """close() 后 frame() 须抛错而不重开相机：残留流线程若重开，
+    解释器退出时 cv2 会 abort（回归）。"""
+    manager = CameraManager(index=0, camera_factory=fake_cameras)
+    manager.frame()
+    manager.close()
+    with pytest.raises(CameraError):
+        manager.frame()
+    assert len(fake_cameras.created) == 1  # 未重新构造相机
+
+
+def test_manager_switch_after_close_raises(fake_cameras):
+    """close() 后 switch() 须抛错而非静默成功（与 frame() 同口径）。"""
+    manager = CameraManager(index=0, camera_factory=fake_cameras)
+    manager.close()
+    with pytest.raises(CameraError):
+        manager.switch(1)
+
+
 # -- HTTP 接口 --
 
 
@@ -187,6 +207,32 @@ def test_stream_returns_mjpeg(server):
         head = resp.read(64)
     assert head.startswith(b"--frame")
     assert b"Content-Type: image/jpeg" in head
+
+
+def test_stream_logs_warning_on_frame_failure(server, monkeypatch, caplog):
+    """流读帧失败须打 WARNING：此前静默，「网页无画面」无从排查（回归）。"""
+    monkeypatch.setattr(web_viewer, "_STREAM_MAX_ERRORS", 3)
+    post_json(base(server) + "/api/select", {"index": UNAVAILABLE_INDEX})
+    with urllib.request.urlopen(base(server) + "/stream", timeout=10) as resp:
+        assert resp.read() == b""  # 失败 3 次后结束流，期间未发出任何帧
+    assert "视频流读帧失败" in caplog.text
+
+
+def test_stream_exits_quietly_after_manager_close(server, caplog):
+    """服务正常关停后残留流线程须立即静默退出，不误报「读帧失败」（回归）。"""
+
+    def read_stream():
+        with urllib.request.urlopen(base(server) + "/stream", timeout=10) as resp:
+            while resp.read(4096):
+                pass
+
+    t = threading.Thread(target=read_stream, daemon=True)
+    t.start()
+    time.sleep(0.2)  # 先让流正常出帧，模拟停服时页面还开着
+    server.manager.close()
+    t.join(timeout=5)
+    assert not t.is_alive(), "manager.close() 后流线程未及时退出"
+    assert "读帧失败" not in caplog.text
 
 
 def test_api_feishu_ok(server, monkeypatch):

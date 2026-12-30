@@ -69,18 +69,31 @@ class CameraManager:
         self._index = index
         self._camera = None
         self._consecutive_errors = 0
+        # close() 置位：之后 frame() 直接抛错，不再惰性重开（服务停止后
+        # 残留流线程若重开相机，解释器退出时 cv2 会 abort）
+        self._closed = False
 
     @property
     def index(self):
         with self._lock:
             return self._index
 
+    @property
+    def closed(self):
+        """是否已 close()（关闭后 frame()/switch() 均抛 CameraError）。"""
+        with self._lock:
+            return self._closed
+
     def frame(self):
-        """抓取当前相机的一帧；相机未打开时自动打开。
+        """抓取当前相机的一帧；相机未打开时自动打开（close() 后不再重开）。
 
         连续 REOPEN_AFTER_ERRORS 次读帧失败后释放相机，下次调用重新打开。
+
+        :raises CameraError: 管理器已关闭，或相机打开/读帧失败
         """
         with self._lock:
+            if self._closed:
+                raise CameraError("相机管理器已关闭")
             if self._camera is None:
                 self._camera = self._camera_factory(self._index)
             try:
@@ -94,8 +107,13 @@ class CameraManager:
             return frame
 
     def switch(self, index):
-        """切换到指定索引的相机；下一帧抓取时才真正打开（惰性）。"""
+        """切换到指定索引的相机；下一帧抓取时才真正打开（惰性）。
+
+        :raises CameraError: 管理器已关闭
+        """
         with self._lock:
+            if self._closed:
+                raise CameraError("相机管理器已关闭")
             self._close_locked()
             self._index = int(index)
 
@@ -105,7 +123,9 @@ class CameraManager:
         return save_snapshot(frame, self._snapshot_dir)
 
     def close(self):
+        """释放相机并禁止后续惰性重开；重复调用安全。"""
         with self._lock:
+            self._closed = True
             self._close_locked()
 
     def _close_locked(self):
@@ -165,8 +185,14 @@ def _make_handler(manager, feishu_cfg, wecom_cfg):
                 try:
                     frame = manager.frame()
                     errors = 0
-                except CameraError:
+                except CameraError as e:
+                    if manager.closed:
+                        return  # 服务正常关停，立即静默退出，不误报读帧失败
                     errors += 1
+                    # 首次与之后每 10 次失败告警一次：全程静默会让「网页
+                    # 无画面」无从排查，逐次全打又会刷屏
+                    if errors == 1 or errors % 10 == 0:
+                        logger.warning(f"视频流读帧失败（连续 {errors} 次）: {e}")
                     if errors >= _STREAM_MAX_ERRORS:
                         return
                     time.sleep(0.2)

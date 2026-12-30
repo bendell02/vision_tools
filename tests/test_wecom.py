@@ -147,6 +147,29 @@ def test_pten_api_error_wrapped_as_wecom_error(fake_pten, snapshot):
         notifier.send_snapshot(snapshot)
 
 
+def test_not_implemented_wrapped_with_upgrade_hint(fake_pten, snapshot):
+    """pten 缺方法实现时抛裸 NotImplementedError，须包装为带升级提示的
+    WecomError，避免击穿 HTTP 层。"""
+    notifier = WecomNotifier()
+    sender = FakeSender.instances[0]
+
+    def boom(*args, **kwargs):
+        raise NotImplementedError
+
+    sender.send_image = boom
+    with pytest.raises(WecomError, match="版本过旧.*send_image.*升级 pten"):
+        notifier.send_snapshot(snapshot)
+
+
+def test_missing_method_wrapped_with_upgrade_hint(fake_pten, snapshot, monkeypatch):
+    """更旧的 pten 连 send_image 属性都没有，AttributeError 同样须包装为
+    带升级提示的 WecomError，避免击穿 HTTP 层。"""
+    notifier = WecomNotifier()
+    monkeypatch.delattr(FakeSender, "send_image")
+    with pytest.raises(WecomError, match="版本过旧.*send_image.*升级 pten"):
+        notifier.send_snapshot(snapshot)
+
+
 def test_missing_pten_raises_helpful_error(monkeypatch):
     monkeypatch.setitem(sys.modules, "pten", None)
     monkeypatch.setitem(sys.modules, "pten.wwmessager", None)
